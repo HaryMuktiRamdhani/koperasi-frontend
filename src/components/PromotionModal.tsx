@@ -43,6 +43,10 @@ interface PromotionGroup {
   jurusanCode: string | null;
   mixedJurusan: boolean;
   destinations: PromotionDestination[];
+  autoDestination: {
+    name: string;
+    academicYear: string;
+  } | null;
   suggestedDestinationId: string | null;
   students: PromotionStudent[];
 }
@@ -65,6 +69,7 @@ interface PlanRow {
   action: string;
   fromStatus: string;
   toStatus: string;
+  autoCreated?: boolean;
 }
 
 interface PreviewResponse {
@@ -179,7 +184,8 @@ function PromotionModal({
         // tidak menghalangi kelas lain pada preview.
         const cannotPromote =
           group.nextLevel !== null &&
-          (group.mixedJurusan || group.destinations.length === 0);
+          (group.mixedJurusan ||
+            (group.destinations.length === 0 && !group.autoDestination));
 
         group.students.forEach((student) => {
           nextActions[student.id] =
@@ -428,12 +434,14 @@ function PromotionModal({
           stay: number;
           alumni: number;
         };
+        createdClasses?: number;
       }>("/promotions", buildPayload());
 
       const summary = response.data.summary;
+      const createdClasses = response.data.createdClasses ?? 0;
 
       onCompleted(
-        `Kenaikan siswa ${fromYear} → ${toYear} berhasil diproses: ${summary.promote} naik kelas, ${summary.stay} tinggal kelas, ${summary.alumni} calon alumni.`,
+        `Kenaikan siswa ${fromYear} → ${toYear} berhasil diproses: ${summary.promote} naik kelas, ${summary.stay} tinggal kelas, ${summary.alumni} calon alumni.${createdClasses > 0 ? ` ${createdClasses} kelas baru dibuat otomatis.` : ""}`,
       );
     } catch (error) {
       setSubmitError(
@@ -545,14 +553,15 @@ function PromotionModal({
 
               {/* INFORMATION */}
               <p className="mb-4 rounded-lg bg-teal-50 px-4 py-2.5 text-xs leading-relaxed text-teal-800 dark:bg-teal-950/30 dark:text-teal-200">
-                Kelas X naik ke XI dan kelas XI naik ke XII dengan
-                memilih kelas tujuan untuk tahun ajaran{" "}
-                {toYear || "baru"}. Kelas tujuan bisa berupa kelas
-                angkatan baru atau kelas lama yang digunakan kembali.
-                Siswa kelas XII diproses sebagai calon alumni (status
-                menjadi Lulus). Kelas lama setiap siswa disimpan
-                sebagai riwayat, dan siswa yang sudah diproses pada
-                tahun ajaran ini tidak dapat diproses lagi.
+                Kelas X naik ke XI dan kelas XI naik ke XII untuk tahun
+                ajaran {toYear || "baru"}. Kelas tujuan dipilih
+                otomatis dan dibuat sendiri jika belum ada, sehingga
+                tidak perlu menambah kelas manual. Siswa kelas XII
+                diproses sebagai calon alumni (status menjadi Lulus).
+                Kelas asal yang sudah kosong diarsipkan otomatis,
+                kelas lama setiap siswa disimpan sebagai riwayat, dan
+                siswa yang sudah diproses pada tahun ajaran ini tidak
+                dapat diproses lagi.
               </p>
 
               {/* FILTERS */}
@@ -656,12 +665,14 @@ function PromotionModal({
                     const missingDestination =
                       group.nextLevel !== null &&
                       !group.mixedJurusan &&
-                      group.destinations.length === 0;
+                      group.destinations.length === 0 &&
+                      !group.autoDestination;
 
                     const destinationNotChosen =
                       needsDestination &&
                       !group.mixedJurusan &&
-                      group.destinations.length > 0 &&
+                      (group.destinations.length > 0 ||
+                        Boolean(group.autoDestination)) &&
                       !destinations[group.classId];
 
                     return (
@@ -706,7 +717,8 @@ function PromotionModal({
                                   destinations[group.classId] ?? ""
                                 }
                                 disabled={
-                                  group.destinations.length === 0
+                                  group.destinations.length === 0 &&
+                                  !group.autoDestination
                                 }
                                 onChange={(event) =>
                                   setDestinations((current) => ({
@@ -718,10 +730,19 @@ function PromotionModal({
                                 className={`${selectClass} sm:w-60`}
                               >
                                 <option value="">
-                                  {group.destinations.length
+                                  {group.destinations.length ||
+                                  group.autoDestination
                                     ? `Pilih kelas tujuan (${group.nextLevel})`
                                     : `Kelas ${group.nextLevel} belum tersedia`}
                                 </option>
+
+                                {group.autoDestination && (
+                                  <option value="auto">
+                                    Buat otomatis:{" "}
+                                    {group.autoDestination.name} (
+                                    {group.autoDestination.academicYear})
+                                  </option>
+                                )}
 
                                 {group.destinations.map(
                                   (destination) => (
@@ -1046,7 +1067,9 @@ function PromotionModal({
                           <td className="px-4 py-2 font-medium text-gray-900 dark:text-slate-100">
                             {row.toLevel === "Alumni"
                               ? `${row.toClassName} (Alumni)`
-                              : row.toClassName}
+                              : row.autoCreated
+                                ? `${row.toClassName} (dibuat otomatis)`
+                                : row.toClassName}
                           </td>
 
                           <td className="px-4 py-2 text-gray-600 dark:text-[#a7b4c7]">
