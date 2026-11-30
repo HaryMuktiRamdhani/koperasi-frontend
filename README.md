@@ -69,6 +69,18 @@ Frontend dan backend dikembangkan secara terpisah dengan komunikasi menggunakan 
 - Menampilkan riwayat serta detail transaksi barang masuk.
 - Menambah stok inventaris secara otomatis setelah transaksi berhasil.
 
+#### Barang Keluar
+- Mencatat pengeluaran barang berdasarkan penerima dan alasan pengeluaran.
+- Mendukung kategori Penjualan, Penggunaan, Peminjaman, dan Lainnya.
+- Menampilkan riwayat serta detail transaksi barang keluar.
+- Memvalidasi ketersediaan stok dan mengurangi stok inventaris secara otomatis.
+
+#### Opname
+- Mencocokkan stok sistem dengan jumlah stok fisik.
+- Menghitung selisih stok dengan status Sesuai, Kurang, atau Lebih.
+- Menampilkan riwayat dan detail hasil pemeriksaan stok.
+- Menyesuaikan stok inventaris berdasarkan hasil opname.
+
 #### Barang
 - Menampilkan daftar barang koperasi.
 - Menambah, mengubah, dan menghapus data barang.
