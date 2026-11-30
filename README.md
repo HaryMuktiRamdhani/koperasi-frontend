@@ -42,12 +42,15 @@ Frontend dan backend dikembangkan secara terpisah dengan komunikasi menggunakan 
 - Menampilkan daftar jurusan.
 - Menambah, mengubah, dan menghapus data jurusan.
 - Menampilkan status jurusan dan menggunakan dialog konfirmasi untuk penghapusan.
+- Menyediakan pencarian, filter, dan tampilan status
 
 #### Kelas
 
 - Menampilkan daftar kelas.
 - Menambah, mengubah, dan menghapus kelas.
 - Menghubungkan kelas dengan jurusan melalui data yang dimuat dari backend.
+- Membuat kenaikan kelas
+- Menyediakan riwayat kenaikan kelas
 
 #### Siswa
 
@@ -103,6 +106,7 @@ Frontend dan backend dikembangkan secara terpisah dengan komunikasi menggunakan 
 - Memuat daftar tagihan yang dapat dipilih untuk pembayaran.
 - Membuat pembayaran baru melalui endpoint backend.
 - Menampilkan informasi tagihan, siswa, barang, tanggal pembayaran, jumlah, dan status yang tersedia dari response API.
+- Mengekspor riwayat pembayaran sesuai dengan filter yang di pilih nya
 
 ### 4. Pengguna
 
@@ -144,7 +148,7 @@ Halaman Settings memiliki sidebar pengaturan dan route berikut:
 - Mempertahankan pilihan tema Terang, Gelap, dan Sistem.
 - Menerapkan perubahan tema secara langsung.
 
-#### Bahasa & Regional
+#### Bahasa 
 
 - Menyediakan pemilihan bahasa aplikasi Bahasa Indonesia atau English.
 - Menyimpan pilihan bahasa pada browser.
@@ -160,13 +164,30 @@ frontend/
 ├── public/
 │   ├── favicon.svg
 │   ├── icons.svg
-│   └── logo smk 1 cisarua remove bg.png
+│   ├── logo smk 1 cisarua remove bg.png
+│   └── stokpedia.png
 ├── src/
 │   ├── components/
 │   │   ├── settings/
+│   │   │   ├── ActiveSessionsSettings.tsx
+│   │   │   ├── AppearanceSettings.tsx
+│   │   │   ├── ConfirmDialog.tsx
+│   │   │   ├── CooperativeProfileSettings.tsx
+│   │   │   ├── EmptyState.tsx
+│   │   │   ├── LanguageSettings.tsx
+│   │   │   ├── PageHeader.tsx
+│   │   │   ├── ProfileSettings.tsx
+│   │   │   ├── SecuritySettings.tsx
+│   │   │   ├── SegmentedControl.tsx
+│   │   │   ├── Select.tsx
+│   │   │   ├── SettingRow.tsx
+│   │   │   ├── SettingSection.tsx
+│   │   │   └── Toggle.tsx
+│   │   ├── AccessDenied.tsx
 │   │   ├── ConfirmModal.tsx
 │   │   ├── IconBadge.tsx
 │   │   ├── PageHeader.tsx
+│   │   ├── PromotionModal.tsx
 │   │   ├── SessionTimeoutMonitor.tsx
 │   │   └── Sidebar.tsx
 │   ├── context/
@@ -177,15 +198,21 @@ frontend/
 │   ├── layouts/
 │   │   └── DashboardLayout.tsx
 │   ├── pages/
+│   │   ├── BarangKeluar.tsx
+│   │   ├── BarangMasuk.tsx
 │   │   ├── Bill.tsx
+│   │   ├── ComingSoon.tsx
 │   │   ├── Dashboard.tsx
+│   │   ├── DataAlumni.tsx
 │   │   ├── Help.tsx
 │   │   ├── Item.tsx
 │   │   ├── Jurusan.tsx
 │   │   ├── Kelas.tsx
 │   │   ├── Login.tsx
+│   │   ├── Opname.tsx
 │   │   ├── Payment.tsx
 │   │   ├── Profile.tsx
+│   │   ├── RiwayatKenaikan.tsx
 │   │   ├── Settings.tsx
 │   │   ├── Student.tsx
 │   │   ├── StudentDetail.tsx
@@ -198,6 +225,7 @@ frontend/
 │   │   └── settingsStorage.ts
 │   ├── utils/
 │   │   ├── classFilters.ts
+│   │   ├── permissions.ts
 │   │   └── studentFilters.ts
 │   ├── App.tsx
 │   ├── index.css
