@@ -310,7 +310,7 @@ Frontend Stokpedia menggunakan LocalStorage dan SessionStorage untuk menyimpan b
 | LocalStorage | `koperasi.settings.appearance` | Menyimpan preferensi tampilan aplikasi |
 | LocalStorage | `koperasi.settings.language` | Menyimpan preferensi bahasa |
 
-Selain itu, frontend menggunakan React Context untuk mengelola state aplikasi seperti tema, bahasa, identitas koperasi, dan tampilan sidebar.
+Selain itu, frontend menggunakan React Context untuk mengelola state aplikasi seperti tema, dan bahasa aplikasi.
 
 Data yang disimpan di browser digunakan untuk mendukung kebutuhan aplikasi. Data utama seperti siswa, kelas, jurusan, barang, tagihan, pembayaran, pengguna, serta pengaturan tetap dikelola melalui backend.
 
@@ -334,16 +334,6 @@ Stokpedia memiliki dua role pengguna, yaitu `admin` dan `staff`. Keduanya dapat 
 - Layout aplikasi terdiri dari sidebar, header, dan area konten utama.
 - Komponen antarmuka dibuat agar dapat digunakan kembali pada berbagai halaman.
 - Ikon aplikasi menggunakan Lucide React.
-
-## Dokumentasi
-
-Folder dokumentasi frontend yang tersedia adalah:
-
-```text
-frontend/dokumentasi/setup_frontend.md
-```
-
-File tersebut tersedia di project, tetapi saat ini belum berisi dokumentasi. Tidak terdapat dokumentasi teknis tambahan lain pada folder `docs/`.
 
 ## Menjalankan Project
 
