@@ -63,8 +63,13 @@ Frontend dan backend dikembangkan secara terpisah dengan komunikasi menggunakan 
 - Memvalidasi kolom wajib, format tahun angkatan, status, duplikasi NIS, kelas, jurusan, dan relasi kelas-jurusan.
 - Mencocokkan jurusan berdasarkan nama atau kode dari data master yang dimuat melalui API.
 
-#### Barang
+#### Barang Masuk
+- Mencatat penerimaan barang dari supplier.
+- Mengelola data transaksi, jumlah barang, harga beli, dan total pembelian.
+- Menampilkan riwayat serta detail transaksi barang masuk.
+- Menambah stok inventaris secara otomatis setelah transaksi berhasil.
 
+#### Barang
 - Menampilkan daftar barang koperasi.
 - Menambah, mengubah, dan menghapus data barang.
 - Menampilkan informasi harga dan status barang.
