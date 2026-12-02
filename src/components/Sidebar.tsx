@@ -23,7 +23,7 @@ export const menuItems = [
   { to: "/students", label: "Siswa", icon: Users },
   { to: "/barang-masuk", label: "Barang Masuk", icon: PackagePlus },
   { to: "/barang-keluar", label: "Barang Keluar", icon: PackageMinus },
-  { to: "/opname", label: "Opname", icon: ClipboardCheck },
+  { to: "/opname", label: "Stock Opname", icon: ClipboardCheck },
   { to: "/items", label: "Barang", icon: Package },
   { to: "/bills", label: "Tagihan", icon: ReceiptText },
   { to: "/payments", label: "Pembayaran", icon: Wallet },
