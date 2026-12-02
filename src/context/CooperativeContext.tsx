@@ -5,6 +5,7 @@ import {
   type CooperativeProfile,
 } from "../services/cooperativeStorage";
 import api from "../services/api";
+import { getStoredRole } from "../utils/permissions";
 
 interface CooperativeContextValue {
   profile: CooperativeProfile;
@@ -29,16 +30,29 @@ export function CooperativeProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState(DEFAULT_COOPERATIVE_PROFILE);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
+    if (!localStorage.getItem("token") || getStoredRole() !== "admin") {
+      setLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
     api
-      .get<CooperativeProfile>("/cooperative-profile")
+      .get<CooperativeProfile>("/cooperative-profile", {
+        signal: controller.signal,
+      })
       .then((response) =>
         setProfile({
           ...response.data,
           logoUrl: resolveLogoUrl(response.data.logoUrl),
         }),
       )
-      .catch((error) => console.error("Gagal memuat identitas koperasi", error))
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          console.error("Gagal memuat identitas koperasi", error);
+        }
+      })
       .finally(() => setLoading(false));
+    return () => controller.abort();
   }, []);
   const value = useMemo(
     () => ({

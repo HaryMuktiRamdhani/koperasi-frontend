@@ -52,6 +52,81 @@ body {
   font-size: 14px;
 }
 
+@layer base {
+  :where(
+    button:not(:disabled),
+    a[href],
+    summary,
+    select:not(:disabled),
+    input[type="checkbox"]:not(:disabled),
+    input[type="radio"]:not(:disabled),
+    [role="button"]:not([aria-disabled="true"]),
+    [role="tab"]:not([aria-disabled="true"]),
+    [role="menuitem"]:not([aria-disabled="true"])
+  ) {
+    cursor: pointer;
+  }
+
+  :where(
+    button:disabled,
+    select:disabled,
+    input:disabled,
+    textarea:disabled,
+    [aria-disabled="true"]
+  ) {
+    cursor: not-allowed;
+  }
+
+  :where(button, a[href], [role="button"], [role="tab"], [role="menuitem"]) {
+    transition:
+      color 160ms ease,
+      background-color 160ms ease,
+      border-color 160ms ease,
+      box-shadow 160ms ease,
+      opacity 160ms ease,
+      transform 120ms ease;
+  }
+
+  button:not(:disabled):hover {
+    filter: brightness(0.97);
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.985);
+  }
+
+  label:has(input:not(:disabled)) {
+    cursor: pointer;
+  }
+
+  details[open] > :not(summary) {
+    animation: fadeSlideIn 160ms ease both;
+  }
+
+  [role="dialog"],
+  [role="menu"],
+  [role="listbox"],
+  [role="alert"],
+  [role="status"] {
+    animation: fadeSlideIn 160ms ease both;
+  }
+}
+
+:where(
+  button,
+  a[href],
+  input,
+  textarea,
+  select,
+  summary,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"]
+):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--app-primary) 75%, white);
+  outline-offset: 2px;
+}
+
 .app-root {
   background: var(--app-bg);
   color: var(--app-text);

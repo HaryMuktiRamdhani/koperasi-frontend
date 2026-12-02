@@ -1,16 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
   AlertCircle,
   Activity,
   Check,
+  CheckCircle2,
+  ChevronDown,
   ClipboardCheck,
   Eye,
+  History,
   LoaderCircle,
+  PackageCheck,
   Plus,
   RefreshCw,
   Save,
   Search,
+  UserCog,
   X,
 } from "lucide-react";
 import api from "../services/api";
@@ -29,6 +34,8 @@ type SessionStatus =
 interface StaffOption {
   id: string;
   name: string;
+  role?: string;
+  isActive?: boolean;
 }
 
 interface ItemOption {
@@ -122,6 +129,50 @@ interface AuditPage {
   offset: number;
 }
 
+interface StaffSummary {
+  sessions: number;
+  assigned: number;
+  counted: number;
+  pending: number;
+}
+
+interface FinalizedHistoryRecord {
+  id: string;
+  eventType: string;
+  previousData: Record<string, unknown> | null;
+  newData: Record<string, unknown> | null;
+  actor?: StaffOption | null;
+  item?: { id: string; name: string } | null;
+  StockOpnameSession: {
+    id: string;
+    sessionNumber: string;
+    title: string;
+    opnameDate: string;
+    finalizedAt: string | null;
+    finalizer?: StaffOption | null;
+  };
+  sessionItem: {
+    id: string;
+    systemStockAtCount: number | null;
+    physicalStock: number | null;
+    difference: number | null;
+    countedByUserId: string | null;
+    countedAt: string | null;
+    varianceReason: string | null;
+    notes: string | null;
+    counter?: StaffOption | null;
+  };
+}
+
+interface FinalizedHistoryPage {
+  data: FinalizedHistoryRecord[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+const HISTORY_PAGE_SIZE = 20;
+
 const auditEventLabels: Record<string, string> = {
   session_created: "Sesi dibuat",
   session_updated: "Detail sesi diperbarui",
@@ -186,6 +237,116 @@ function getErrorMessage(error: unknown, fallback: string) {
   return fallback;
 }
 
+function formatAuditValue(value: unknown) {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "number") return new Intl.NumberFormat("id-ID").format(value);
+  if (typeof value === "boolean") return value ? "Ya" : "Tidak";
+  return String(value);
+}
+
+function getAuditStatusLabel(value: unknown) {
+  return typeof value === "string" && value in statusLabels
+    ? statusLabels[value as SessionStatus]
+    : formatAuditValue(value);
+}
+
+function getAuditIcon(eventType: string) {
+  if (eventType === "stock_adjusted") return PackageCheck;
+  if (eventType === "assignment_changed") return UserCog;
+  if (eventType === "session_finalized") return CheckCircle2;
+  if (eventType === "revision_requested") return RefreshCw;
+  return ClipboardCheck;
+}
+
+function getAuditDescription(event: AuditEvent) {
+  const before = event.previousData || {};
+  const after = event.newData || {};
+  if (event.eventType === "assignment_changed") {
+    return `Petugas: ${formatAuditValue(before.name)} → ${formatAuditValue(after.name)}.`;
+  }
+  if (event.eventType === "count_saved" || event.eventType === "count_revised") {
+    return `Stok fisik ${formatAuditValue(after.physicalStock)} unit; selisih ${formatAuditValue(after.difference)} unit.`;
+  }
+  if (event.eventType === "stock_adjusted") {
+    return `Penyesuaian ${formatAuditValue(after.quantityDelta)} unit; stok akhir ${formatAuditValue(after.stock)} unit.`;
+  }
+  if (event.eventType === "session_finalized") {
+    return `${formatAuditValue(after.finalizedItemCount)} barang berhasil diproses.`;
+  }
+  if (event.eventType === "revision_requested") {
+    return typeof after.reviewNotes === "string" && after.reviewNotes
+      ? `Alasan revisi: ${after.reviewNotes}`
+      : "Sesi dikembalikan untuk diperbaiki.";
+  }
+  if (typeof after.title === "string") return after.title;
+  if (typeof after.notes === "string" && after.notes) return after.notes;
+  return "Perubahan tersimpan pada sesi Stock Opname.";
+}
+
+function getAuditChanges(event: AuditEvent) {
+  const before = event.previousData || {};
+  const after = event.newData || {};
+  const changes: { label: string; before?: unknown; after?: unknown }[] = [];
+  const add = (key: string, label: string) => {
+    if (key in before || key in after) {
+      changes.push({ label, before: before[key], after: after[key] });
+    }
+  };
+
+  if (event.eventType === "stock_adjusted") {
+    changes.push(
+      { label: "Stok sistem saat hitung", after: after.systemStockAtCount },
+      { label: "Stok fisik", after: after.physicalStock },
+      { label: "Pergerakan selama sesi", after: after.movementDelta },
+      { label: "Penyesuaian stok", after: after.quantityDelta },
+      { label: "Stok sebelum finalisasi", before: before.stock },
+      { label: "Stok akhir", after: after.stock },
+    );
+    return changes;
+  }
+
+  if (event.eventType === "assignment_changed") {
+    changes.push(
+      { label: "Petugas sebelumnya", before: before.name },
+      { label: "Petugas saat ini", after: after.name },
+    );
+    return changes;
+  }
+
+  if (
+    event.eventType === "session_started" ||
+    event.eventType === "session_submitted" ||
+    event.eventType === "session_finalized" ||
+    event.eventType === "session_cancelled"
+  ) {
+    add("status", "Status sesi");
+    if (event.eventType === "session_finalized") {
+      add("finalizedItemCount", "Barang yang difinalisasi");
+    }
+    return changes;
+  }
+
+  if (event.eventType === "count_saved" || event.eventType === "count_revised") {
+    add("physicalStock", "Stok fisik");
+    add("difference", "Selisih");
+    add("varianceReason", "Alasan selisih");
+    add("notes", "Catatan petugas");
+    return changes;
+  }
+
+  const labels: Record<string, string> = {
+    title: "Nama sesi",
+    sessionNumber: "Nomor sesi",
+    opnameDate: "Tanggal pelaksanaan",
+    scopeType: "Cakupan barang",
+    itemCount: "Jumlah barang",
+    reviewNotes: "Catatan pemeriksaan",
+    notes: "Catatan",
+  };
+  Object.entries(labels).forEach(([key, label]) => add(key, label));
+  return changes;
+}
+
 function Opname() {
   const { formatDate } = useLanguage();
   const canManage = getStoredRole() === "admin";
@@ -193,10 +354,28 @@ function Opname() {
   const [legacyHistory, setLegacyHistory] = useState<LegacyOpname[]>([]);
   const [items, setItems] = useState<ItemOption[]>([]);
   const [staff, setStaff] = useState<StaffOption[]>([]);
+  const [historyStaff, setHistoryStaff] = useState<StaffOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState("");
   const [legacyError, setLegacyError] = useState("");
+  const [legacyOpen, setLegacyOpen] = useState(false);
+  const [legacyLoaded, setLegacyLoaded] = useState(false);
   const [notice, setNotice] = useState("");
+  const [staffSummary, setStaffSummary] = useState<StaffSummary | null>(null);
+  const [staffSummaryLoading, setStaffSummaryLoading] = useState(false);
+  const [staffSummaryError, setStaffSummaryError] = useState("");
+  const [history, setHistory] = useState<FinalizedHistoryRecord[]>([]);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const [historySearch, setHistorySearch] = useState("");
+  const [historyFromDate, setHistoryFromDate] = useState("");
+  const [historyToDate, setHistoryToDate] = useState("");
+  const [historyStaffId, setHistoryStaffId] = useState("");
+  const [historyVariance, setHistoryVariance] = useState("all");
+  const [historyPage, setHistoryPage] = useState(0);
+  const [historyDetailId, setHistoryDetailId] = useState("");
+  const historyRequestId = useRef(0);
   const [selectedSession, setSelectedSession] = useState<StockSession | null>(
     null,
   );
@@ -251,9 +430,63 @@ function Opname() {
       const response = await api.get<LegacyOpname[]>("/stock-opname");
       setLegacyHistory(response.data);
       setLegacyError("");
+      setLegacyLoaded(true);
     } catch (error) {
       console.error("Gagal mengambil riwayat opname lama", error);
       setLegacyError("Riwayat opname sebelumnya gagal dimuat.");
+    }
+  }
+
+  async function loadStaffSummary() {
+    if (canManage) return;
+    if (!staffSummary) setStaffSummaryLoading(true);
+    setStaffSummaryError("");
+    try {
+      const response = await api.get<StaffSummary>(
+        "/stock-opname/sessions/staff-summary",
+      );
+      setStaffSummary(response.data);
+    } catch (error) {
+      console.error("Gagal mengambil statistik Stock Opname staff", error);
+      setStaffSummaryError(
+        getErrorMessage(error, "Statistik tugas staff gagal dimuat."),
+      );
+    } finally {
+      setStaffSummaryLoading(false);
+    }
+  }
+
+  async function loadFinalizedHistory(page = historyPage) {
+    if (!canManage) return;
+    const requestId = ++historyRequestId.current;
+    setHistoryLoading(true);
+    setHistoryError("");
+    try {
+      const response = await api.get<FinalizedHistoryPage>(
+        "/stock-opname/history",
+        {
+          params: {
+            limit: HISTORY_PAGE_SIZE,
+            offset: page * HISTORY_PAGE_SIZE,
+            search: historySearch.trim() || undefined,
+            fromDate: historyFromDate || undefined,
+            toDate: historyToDate || undefined,
+            staffId: historyStaffId || undefined,
+            variance: historyVariance,
+          },
+        },
+      );
+      if (requestId !== historyRequestId.current) return;
+      setHistory(response.data.data);
+      setHistoryTotal(response.data.total);
+    } catch (error) {
+      if (requestId !== historyRequestId.current) return;
+      console.error("Gagal mengambil riwayat hasil Stock Opname", error);
+      setHistoryError(
+        getErrorMessage(error, "Riwayat hasil Stock Opname gagal dimuat."),
+      );
+    } finally {
+      if (requestId === historyRequestId.current) setHistoryLoading(false);
     }
   }
 
@@ -287,6 +520,7 @@ function Opname() {
         return next;
       });
       setRevisionNotes(session.reviewNotes || "");
+      if (!canManage) void loadStaffSummary();
     } catch (error) {
       console.error("Gagal mengambil detail sesi", error);
       setNotice(getErrorMessage(error, "Detail sesi gagal dimuat."));
@@ -331,9 +565,10 @@ function Opname() {
     if (canManage) {
       try {
         const staffResponse = await api.get<StaffOption[]>("/users", {
-          params: { role: "staff", isActive: true },
+          params: { role: "staff" },
         });
-        setStaff(staffResponse.data);
+        setHistoryStaff(staffResponse.data);
+        setStaff(staffResponse.data.filter((user) => user.isActive));
       } catch (error) {
         console.error("Gagal mengambil daftar petugas", error);
         setPageError(getErrorMessage(error, "Daftar staff gagal dimuat."));
@@ -343,9 +578,49 @@ function Opname() {
 
   useEffect(() => {
     void loadSessions(true);
-    void loadLegacyHistory();
-    if (canManage) void loadReferenceData();
+    if (canManage) {
+      void loadReferenceData();
+    } else {
+      void loadStaffSummary();
+    }
   }, []);
+
+  useEffect(() => {
+    if (!canManage) return;
+    const timer = window.setTimeout(
+      () => void loadFinalizedHistory(historyPage),
+      250,
+    );
+    return () => window.clearTimeout(timer);
+  }, [
+    canManage,
+    historyPage,
+    historySearch,
+    historyFromDate,
+    historyToDate,
+    historyStaffId,
+    historyVariance,
+  ]);
+
+  useEffect(() => {
+    if (canManage) return;
+    let lastRefreshAt = 0;
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastRefreshAt < 5_000) return;
+      lastRefreshAt = Date.now();
+      void loadSessions();
+      void loadStaffSummary();
+    };
+    const timer = window.setInterval(refresh, 60_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [canManage]);
 
   useEffect(() => {
     if (!notice) return;
@@ -366,27 +641,6 @@ function Opname() {
     }),
     [sessions],
   );
-  const staffSummary = useMemo(() => {
-    const activeSessions = sessions.filter((session) =>
-      ["in_progress", "revision_required"].includes(session.status),
-    );
-    const assigned = activeSessions.reduce(
-      (total, session) => total + session.items.length,
-      0,
-    );
-    const counted = activeSessions.reduce(
-      (total, session) =>
-        total +
-        session.items.filter((item) => item.countStatus === "counted").length,
-      0,
-    );
-    return {
-      sessions: activeSessions.length,
-      assigned,
-      counted,
-      pending: assigned - counted,
-    };
-  }, [sessions]);
   const dashboardTiles = canManage
     ? [
         { label: "Semua sesi", value: summary.total },
@@ -395,10 +649,34 @@ function Opname() {
         { label: "Selesai", value: summary.completed },
       ]
     : [
-        { label: "Sesi diikuti", value: staffSummary.sessions },
-        { label: "Barang ditugaskan", value: staffSummary.assigned },
-        { label: "Sudah dihitung", value: staffSummary.counted },
-        { label: "Belum dihitung", value: staffSummary.pending },
+        {
+          label: "Sesi diikuti",
+          value:
+            staffSummaryLoading && !staffSummary
+              ? "…"
+              : staffSummary?.sessions ?? "—",
+        },
+        {
+          label: "Barang ditugaskan",
+          value:
+            staffSummaryLoading && !staffSummary
+              ? "…"
+              : staffSummary?.assigned ?? "—",
+        },
+        {
+          label: "Sudah dihitung",
+          value:
+            staffSummaryLoading && !staffSummary
+              ? "…"
+              : staffSummary?.counted ?? "—",
+        },
+        {
+          label: "Belum dihitung",
+          value:
+            staffSummaryLoading && !staffSummary
+              ? "…"
+              : staffSummary?.pending ?? "—",
+        },
       ];
   const filteredSessions = useMemo(
     () =>
@@ -436,8 +714,18 @@ function Opname() {
     });
   }, [selectedSession, itemSearch, countFilter, varianceFilter]);
 
-  async function refreshAfterAction(sessionId?: string) {
-    await Promise.all([loadSessions(), loadLegacyHistory()]);
+  async function refreshAfterAction(
+    sessionId?: string,
+    refreshFinalizedHistory = false,
+  ) {
+    if (canManage && refreshFinalizedHistory) setHistoryPage(0);
+    const refreshRequests = [loadSessions()];
+    if (canManage && refreshFinalizedHistory) {
+      refreshRequests.push(loadFinalizedHistory(0));
+    } else if (!canManage) {
+      refreshRequests.push(loadStaffSummary());
+    }
+    await Promise.all(refreshRequests);
     if (sessionId) await loadDetail(sessionId);
   }
 
@@ -533,7 +821,7 @@ function Opname() {
         },
       );
       setSelectedSession(response.data.data);
-      await loadSessions();
+      await Promise.all([loadSessions(), loadStaffSummary()]);
       setNotice("Hasil hitung barang berhasil disimpan.");
     } catch (error) {
       console.error("Gagal menyimpan hasil hitung", error);
@@ -555,7 +843,10 @@ function Opname() {
         `/stock-opname/sessions/${selectedSession.id}/${action}`,
         body,
       );
-      await refreshAfterAction(selectedSession.id);
+      await refreshAfterAction(
+        selectedSession.id,
+        action === "finalize",
+      );
       setNotice(successMessage);
     } catch (error) {
       console.error(`Gagal menjalankan aksi sesi: ${action}`, error);
@@ -638,6 +929,21 @@ function Opname() {
           </div>
         ))}
       </div>
+      {staffSummaryError && !canManage && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-300"
+        >
+          <span>{staffSummaryError}</span>
+          <button
+            type="button"
+            onClick={() => void loadStaffSummary()}
+            className="font-semibold underline"
+          >
+            Coba lagi
+          </button>
+        </div>
+      )}
 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-[#263449] dark:bg-[#111c2e]">
         <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 dark:border-[#263449] sm:flex-row sm:items-center sm:justify-between">
@@ -654,7 +960,10 @@ function Opname() {
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={() => void loadSessions(true)}
+              onClick={() => {
+                void loadSessions(true);
+                if (!canManage) void loadStaffSummary();
+              }}
               className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-[#263449] dark:text-slate-200 dark:hover:bg-[#1b2a3d]"
             >
               <RefreshCw className="h-4 w-4" />
@@ -682,7 +991,10 @@ function Opname() {
             <span>{pageError}</span>
             <button
               type="button"
-              onClick={() => void loadSessions(true)}
+              onClick={() => {
+                void loadSessions(true);
+                if (!canManage) void loadStaffSummary();
+              }}
               className="font-semibold underline"
             >
               Coba lagi
@@ -1094,40 +1406,120 @@ function Opname() {
                   Belum ada riwayat aktivitas untuk sesi ini.
                 </p>
               )}
-              <div className="mt-3 max-h-96 space-y-3 overflow-y-auto">
+              <div className="mt-4 max-h-[34rem] space-y-0 overflow-y-auto pr-1">
                 {auditEvents.map((event) => (
                   <article
                     key={event.id}
-                    className="rounded-lg border border-slate-200 p-3 dark:border-[#263449]"
+                    className="relative flex gap-3 pb-5 last:pb-0"
                   >
-                    <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
-                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                        {auditEventLabels[event.eventType] || event.eventType}
-                        {event.item?.name ? ` · ${event.item.name}` : ""}
-                      </p>
-                      <time className="text-xs text-slate-500 dark:text-[#a7b4c7]">
-                        {new Date(event.createdAt).toLocaleString()}
-                      </time>
+                    <div className="relative flex w-9 shrink-0 justify-center">
+                      <span className="absolute bottom-0 top-9 w-px bg-slate-200 dark:bg-[#263449]" />
+                      {(() => {
+                        const Icon = getAuditIcon(event.eventType);
+                        return (
+                          <span className="relative z-10 flex h-9 w-9 items-center justify-center rounded-full border border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-900/60 dark:bg-teal-950/40 dark:text-teal-300">
+                            <Icon className="h-4 w-4" />
+                          </span>
+                        );
+                      })()}
                     </div>
-                    <p className="mt-1 text-xs text-slate-500 dark:text-[#a7b4c7]">
-                      Pelaku: {event.actor?.name || "Akun tidak tersedia"}
-                    </p>
-                    {(event.previousData || event.newData) && (
-                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                        {event.previousData && (
-                          <pre className="overflow-x-auto rounded bg-slate-50 p-2 text-xs text-slate-600 dark:bg-[#1b2a3d] dark:text-slate-300">
-                            Sebelumnya{"\n"}
-                            {JSON.stringify(event.previousData, null, 2)}
-                          </pre>
-                        )}
-                        {event.newData && (
-                          <pre className="overflow-x-auto rounded bg-teal-50/70 p-2 text-xs text-slate-700 dark:bg-teal-950/20 dark:text-slate-200">
-                            Sesudahnya{"\n"}
-                            {JSON.stringify(event.newData, null, 2)}
-                          </pre>
-                        )}
+                    <div className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-[#263449] dark:bg-[#141f31]">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <h4 className="font-semibold text-slate-900 dark:text-slate-100">
+                            {auditEventLabels[event.eventType] || event.eventType}
+                          </h4>
+                          {event.item?.name && (
+                            <p className="mt-0.5 text-sm text-slate-600 dark:text-[#a7b4c7]">
+                              {event.item.name}
+                            </p>
+                          )}
+                        </div>
+                        <time className="text-xs text-slate-500 dark:text-[#a7b4c7]">
+                          {new Date(event.createdAt).toLocaleString()}
+                        </time>
                       </div>
-                    )}
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-medium text-slate-700 dark:text-slate-200">
+                          {event.actor?.name || "Akun tidak tersedia"}
+                        </span>
+                        {event.actor?.role && (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600 dark:bg-[#263449] dark:text-slate-300">
+                            {event.actor.role === "admin" ? "Admin" : "Staff"}
+                          </span>
+                        )}
+                        {typeof event.newData?.status === "string" &&
+                          event.newData.status in statusLabels && (
+                            <span
+                              className={`rounded-full px-2 py-0.5 font-medium ${
+                                statusClasses[
+                                  event.newData.status as SessionStatus
+                                ]
+                              }`}
+                            >
+                              {getAuditStatusLabel(event.newData.status)}
+                            </span>
+                          )}
+                      </div>
+                      <p className="mt-2 text-sm text-slate-600 dark:text-[#a7b4c7]">
+                        {getAuditDescription(event)}
+                      </p>
+                      {(() => {
+                        const changes = getAuditChanges(event);
+                        if (!changes.length) return null;
+                        return (
+                          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                            {changes.map((change) => {
+                              const value = (entry: unknown) =>
+                                change.label === "Status sesi"
+                                  ? getAuditStatusLabel(entry)
+                                  : formatAuditValue(entry);
+                              return (
+                                <div
+                                  key={change.label}
+                                  className="rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-[#1b2a3d]"
+                                >
+                                  <p className="text-xs font-medium text-slate-500 dark:text-[#a7b4c7]">
+                                    {change.label}
+                                  </p>
+                                  {change.before !== undefined && (
+                                    <p className="mt-1 text-slate-600 dark:text-slate-300">
+                                      Sebelumnya: {value(change.before)}
+                                    </p>
+                                  )}
+                                  {change.after !== undefined && (
+                                    <p className="mt-0.5 font-medium text-slate-800 dark:text-slate-100">
+                                      Sesudahnya: {value(change.after)}
+                                    </p>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
+                      {(event.previousData || event.newData) && (
+                        <details className="mt-3 border-t border-slate-100 pt-2 text-xs dark:border-[#263449]">
+                          <summary className="font-medium text-teal-800 dark:text-teal-300">
+                            Detail audit tersimpan
+                          </summary>
+                          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                            {event.previousData && (
+                              <pre className="overflow-x-auto rounded-lg bg-slate-50 p-3 text-slate-600 dark:bg-[#1b2a3d] dark:text-slate-300">
+                                Sebelumnya{"\n"}
+                                {JSON.stringify(event.previousData, null, 2)}
+                              </pre>
+                            )}
+                            {event.newData && (
+                              <pre className="overflow-x-auto rounded-lg bg-teal-50/70 p-3 text-slate-700 dark:bg-teal-950/20 dark:text-slate-200">
+                                Sesudahnya{"\n"}
+                                {JSON.stringify(event.newData, null, 2)}
+                              </pre>
+                            )}
+                          </div>
+                        </details>
+                      )}
+                    </div>
                   </article>
                 ))}
               </div>
@@ -1419,67 +1811,427 @@ function Opname() {
         </section>
       )}
 
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-[#263449] dark:bg-[#111c2e]">
-        <div className="border-b border-slate-200 px-5 py-4 dark:border-[#263449]">
-          <h2 className="font-semibold text-slate-900 dark:text-slate-100">
-            Riwayat opname sebelumnya
-          </h2>
-          <p className="mt-0.5 text-sm text-slate-500 dark:text-[#a7b4c7]">
-            Catatan lama tetap tersedia untuk referensi dan tidak dapat
-            mengubah stok.
-          </p>
-        </div>
-        {legacyError ? (
-          <p className="px-5 py-6 text-sm text-red-600 dark:text-red-300">
-            {legacyError}
-          </p>
-        ) : legacyHistory.length === 0 ? (
-          <p className="px-5 py-6 text-sm text-slate-500 dark:text-[#a7b4c7]">
-            Belum ada riwayat lama.
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[620px] text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-[#1b2a3d] dark:text-[#a7b4c7]">
-                <tr>
-                  <th className="px-5 py-3">Barang</th>
-                  <th className="px-5 py-3">Tanggal</th>
-                  <th className="px-5 py-3">Sistem</th>
-                  <th className="px-5 py-3">Fisik</th>
-                  <th className="px-5 py-3">Selisih</th>
-                  <th className="px-5 py-3">Dicatat oleh</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-[#263449]">
-                {legacyHistory.map((record) => (
-                  <tr key={record.id}>
-                    <td className="px-5 py-3 font-medium text-slate-800 dark:text-slate-100">
-                      {record.Item?.name || "-"}
-                    </td>
-                    <td className="px-5 py-3 text-slate-600 dark:text-[#a7b4c7]">
-                      {formatDate(record.opnameDate)}
-                    </td>
-                    <td className="px-5 py-3 text-slate-600 dark:text-[#a7b4c7]">
-                      {record.systemStock}
-                    </td>
-                    <td className="px-5 py-3 text-slate-600 dark:text-[#a7b4c7]">
-                      {record.physicalStock}
-                    </td>
-                    <td className="px-5 py-3 text-slate-600 dark:text-[#a7b4c7]">
-                      {record.difference > 0
-                        ? `+${record.difference}`
-                        : record.difference}
-                    </td>
-                    <td className="px-5 py-3 text-slate-600 dark:text-[#a7b4c7]">
-                      {record.User?.name || "-"}
-                    </td>
-                  </tr>
+      {canManage && (
+        <>
+          <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-[#263449] dark:bg-[#111c2e]">
+            <div className="border-b border-slate-200 px-5 py-4 dark:border-[#263449]">
+              <div className="flex items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-800 dark:bg-teal-950/40 dark:text-teal-300">
+                  <History className="h-5 w-5" />
+                </span>
+                <div>
+                  <h2 className="font-semibold text-slate-900 dark:text-slate-100">
+                    Riwayat Hasil Stock Opname
+                  </h2>
+                  <p className="mt-0.5 text-sm text-slate-500 dark:text-[#a7b4c7]">
+                    Arsip hasil yang sudah difinalisasi. Nilai stok diambil dari
+                    snapshot transaksi finalisasi.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-3 border-b border-slate-100 px-5 py-4 dark:border-[#263449] md:grid-cols-2 xl:grid-cols-5">
+              <label className="relative md:col-span-2 xl:col-span-1">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={historySearch}
+                  onChange={(event) => {
+                    setHistorySearch(event.target.value);
+                    setHistoryPage(0);
+                  }}
+                  placeholder="Cari barang atau sesi"
+                  aria-label="Cari barang atau nomor sesi"
+                  className={`${inputClass} pl-9`}
+                />
+              </label>
+              <label className="text-xs font-medium text-slate-500 dark:text-[#a7b4c7]">
+                Dari tanggal sesi
+                <input
+                  type="date"
+                  value={historyFromDate}
+                  onChange={(event) => {
+                    setHistoryFromDate(event.target.value);
+                    setHistoryPage(0);
+                  }}
+                  className={`${inputClass} mt-1`}
+                />
+              </label>
+              <label className="text-xs font-medium text-slate-500 dark:text-[#a7b4c7]">
+                Sampai tanggal sesi
+                <input
+                  type="date"
+                  value={historyToDate}
+                  onChange={(event) => {
+                    setHistoryToDate(event.target.value);
+                    setHistoryPage(0);
+                  }}
+                  className={`${inputClass} mt-1`}
+                />
+              </label>
+              <select
+                value={historyStaffId}
+                onChange={(event) => {
+                  setHistoryStaffId(event.target.value);
+                  setHistoryPage(0);
+                }}
+                aria-label="Filter petugas"
+                className={inputClass}
+              >
+                <option value="">Semua petugas</option>
+                {historyStaff.map((user) => (
+                  <option key={user.id} value={user.id}>
+                    {user.name}
+                  </option>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+              </select>
+              <select
+                value={historyVariance}
+                onChange={(event) => {
+                  setHistoryVariance(event.target.value);
+                  setHistoryPage(0);
+                }}
+                aria-label="Filter status selisih"
+                className={inputClass}
+              >
+                <option value="all">Semua hasil</option>
+                <option value="variance">Ada selisih</option>
+                <option value="no_variance">Tanpa selisih</option>
+              </select>
+            </div>
+
+            {historyError && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 border-b border-red-100 bg-red-50 px-5 py-3 text-sm text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300"
+              >
+                <span>{historyError}</span>
+                <button
+                  type="button"
+                  onClick={() => void loadFinalizedHistory(historyPage)}
+                  className="font-semibold underline"
+                >
+                  Coba lagi
+                </button>
+              </div>
+            )}
+
+            {historyLoading && (
+              <p className="px-5 py-4 text-sm text-slate-500 dark:text-[#a7b4c7]">
+                <LoaderCircle className="mr-2 inline h-4 w-4 animate-spin" />
+                Memuat riwayat hasil...
+              </p>
+            )}
+            {!historyLoading && !historyError && history.length === 0 && (
+              <div className="px-5 py-10 text-center">
+                <History className="mx-auto h-8 w-8 text-slate-400" />
+                <p className="mt-2 text-sm font-medium text-slate-700 dark:text-slate-200">
+                  Belum ada hasil final yang sesuai.
+                </p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-[#a7b4c7]">
+                  Sesi akan muncul di sini setelah admin menyelesaikan
+                  finalisasi.
+                </p>
+              </div>
+            )}
+            {history.length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[1120px] text-left text-sm">
+                  <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-[#1b2a3d] dark:text-[#a7b4c7]">
+                    <tr>
+                      <th className="px-4 py-3">Barang</th>
+                      <th className="px-4 py-3">Sesi</th>
+                      <th className="px-4 py-3">Dihitung</th>
+                      <th className="px-4 py-3">Sistem</th>
+                      <th className="px-4 py-3">Fisik</th>
+                      <th className="px-4 py-3">Selisih</th>
+                      <th className="px-4 py-3">Petugas</th>
+                      <th className="px-4 py-3">Finalisasi</th>
+                      <th className="px-4 py-3">Detail</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-[#263449]">
+                    {history.map((record) => {
+                      const snapshot = record.newData || {};
+                      const systemStock =
+                        snapshot.systemStockAtCount ??
+                        record.sessionItem.systemStockAtCount;
+                      const physicalStock =
+                        snapshot.physicalStock ?? record.sessionItem.physicalStock;
+                      const difference = record.sessionItem.difference;
+                      const itemName =
+                        typeof snapshot.itemName === "string"
+                          ? snapshot.itemName
+                          : record.item?.name || "Barang tidak tersedia";
+                      const isExpanded = historyDetailId === record.id;
+                      const finalizedAt =
+                        record.StockOpnameSession.finalizedAt;
+                      const variance =
+                        typeof difference === "number" && difference !== 0;
+                      const detailFields: [string, unknown][] = [
+                        ["Nomor sesi", record.StockOpnameSession.sessionNumber],
+                        ["Nama sesi", record.StockOpnameSession.title],
+                        ["Tanggal sesi", formatDate(record.StockOpnameSession.opnameDate)],
+                        ["Stok sistem saat hitung", systemStock],
+                        ["Stok fisik", physicalStock],
+                        ["Selisih", difference],
+                        ["Pergerakan selama sesi", snapshot.movementDelta],
+                        ["Penyesuaian final", snapshot.quantityDelta],
+                        ["Stok akhir saat finalisasi", snapshot.stock],
+                        ["Petugas", record.sessionItem.counter?.name],
+                        [
+                          "Waktu penghitungan",
+                          record.sessionItem.countedAt
+                            ? new Date(record.sessionItem.countedAt).toLocaleString()
+                            : null,
+                        ],
+                        [
+                          "Admin finalisasi",
+                          record.StockOpnameSession.finalizer?.name ||
+                            record.actor?.name,
+                        ],
+                        [
+                          "Waktu finalisasi",
+                          finalizedAt ? new Date(finalizedAt).toLocaleString() : null,
+                        ],
+                        ["Alasan selisih", record.sessionItem.varianceReason],
+                        ["Catatan petugas", record.sessionItem.notes],
+                      ];
+                      return (
+                        <Fragment key={record.id}>
+                          <tr
+                            className="transition-colors hover:bg-teal-50/50 dark:hover:bg-teal-950/10"
+                          >
+                            <td className="px-4 py-3 font-medium text-slate-800 dark:text-slate-100">
+                              {itemName}
+                            </td>
+                            <td className="px-4 py-3">
+                              <p className="font-medium text-slate-700 dark:text-slate-200">
+                                {record.StockOpnameSession.title}
+                              </p>
+                              <p className="text-xs text-slate-500 dark:text-[#a7b4c7]">
+                                {record.StockOpnameSession.sessionNumber}
+                              </p>
+                            </td>
+                            <td className="px-4 py-3 text-slate-600 dark:text-[#a7b4c7]">
+                              {record.sessionItem.countedAt
+                                ? new Date(
+                                    record.sessionItem.countedAt,
+                                  ).toLocaleString()
+                                : "—"}
+                            </td>
+                            <td className="px-4 py-3 text-slate-600 dark:text-[#a7b4c7]">
+                              {formatAuditValue(systemStock)}
+                            </td>
+                            <td className="px-4 py-3 font-medium text-slate-800 dark:text-slate-100">
+                              {formatAuditValue(physicalStock)}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span
+                                className={`rounded-full px-2 py-1 text-xs font-semibold ${
+                                  variance
+                                    ? "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+                                    : "bg-green-100 text-green-800 dark:bg-green-950/40 dark:text-green-300"
+                                }`}
+                              >
+                                {variance
+                                  ? `${Number(difference) > 0 ? "+" : ""}${formatAuditValue(difference)}`
+                                  : "Sesuai"}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-slate-600 dark:text-[#a7b4c7]">
+                              {record.sessionItem.counter?.name || "—"}
+                            </td>
+                            <td className="px-4 py-3">
+                              <p className="text-slate-700 dark:text-slate-200">
+                                {record.StockOpnameSession.finalizer?.name ||
+                                  record.actor?.name ||
+                                  "—"}
+                              </p>
+                              <p className="text-xs text-slate-500 dark:text-[#a7b4c7]">
+                                {finalizedAt
+                                  ? new Date(finalizedAt).toLocaleString()
+                                  : "—"}
+                              </p>
+                            </td>
+                            <td className="px-4 py-3">
+                              <button
+                                type="button"
+                                aria-expanded={isExpanded}
+                                onClick={() =>
+                                  setHistoryDetailId(
+                                    isExpanded ? "" : record.id,
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-50 dark:border-[#263449] dark:text-teal-300 dark:hover:bg-teal-950/30"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                                Detail
+                              </button>
+                            </td>
+                          </tr>
+                          {isExpanded && (
+                            <tr key={`${record.id}-detail`}>
+                              <td
+                                colSpan={9}
+                                className="bg-slate-50/70 px-4 py-4 dark:bg-[#101a2a]"
+                              >
+                                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                                  {detailFields.map(([label, value]) => (
+                                    <div
+                                      key={label}
+                                      className="rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-[#263449] dark:bg-[#141f31]"
+                                    >
+                                      <p className="text-xs font-medium text-slate-500 dark:text-[#a7b4c7]">
+                                        {label}
+                                      </p>
+                                      <p className="mt-1 break-words text-sm text-slate-800 dark:text-slate-100">
+                                        {formatAuditValue(value)}
+                                      </p>
+                                    </div>
+                                  ))}
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {historyTotal > HISTORY_PAGE_SIZE && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 dark:border-[#263449]">
+                <p className="text-sm text-slate-500 dark:text-[#a7b4c7]">
+                  Menampilkan {historyPage * HISTORY_PAGE_SIZE + 1}–
+                  {Math.min(
+                    (historyPage + 1) * HISTORY_PAGE_SIZE,
+                    historyTotal,
+                  )}{" "}
+                  dari {historyTotal} hasil
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={historyPage === 0 || historyLoading}
+                    onClick={() => setHistoryPage((page) => page - 1)}
+                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#263449] dark:text-slate-200 dark:hover:bg-[#1b2a3d]"
+                  >
+                    Sebelumnya
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      (historyPage + 1) * HISTORY_PAGE_SIZE >= historyTotal ||
+                      historyLoading
+                    }
+                    onClick={() => setHistoryPage((page) => page + 1)}
+                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#263449] dark:text-slate-200 dark:hover:bg-[#1b2a3d]"
+                  >
+                    Berikutnya
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+
+          <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-[#263449] dark:bg-[#111c2e]">
+            <button
+              type="button"
+              aria-expanded={legacyOpen}
+              onClick={() => {
+                const nextOpen = !legacyOpen;
+                setLegacyOpen(nextOpen);
+                if (nextOpen && !legacyLoaded) void loadLegacyHistory();
+              }}
+              className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-slate-50 dark:hover:bg-[#1b2a3d]"
+            >
+              <span>
+                <span className="block font-semibold text-slate-900 dark:text-slate-100">
+                  Riwayat Stock Opname Legacy
+                </span>
+                <span className="mt-0.5 block text-sm text-slate-500 dark:text-[#a7b4c7]">
+                  Arsip pencatatan lama, ditampilkan terpisah dari sesi baru.
+                </span>
+              </span>
+              <ChevronDown
+                className={`h-5 w-5 shrink-0 transition-transform ${
+                  legacyOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+            {legacyOpen && (
+              <>
+                {legacyError ? (
+                  <div
+                    role="alert"
+                    className="flex items-center justify-between gap-3 border-t border-red-100 px-5 py-4 text-sm text-red-700 dark:border-red-900/40 dark:text-red-300"
+                  >
+                    {legacyError}
+                    <button
+                      type="button"
+                      onClick={() => void loadLegacyHistory()}
+                      className="font-semibold underline"
+                    >
+                      Coba lagi
+                    </button>
+                  </div>
+                ) : !legacyLoaded ? (
+                  <p className="border-t border-slate-100 px-5 py-4 text-sm text-slate-500 dark:border-[#263449] dark:text-[#a7b4c7]">
+                    Memuat riwayat lama...
+                  </p>
+                ) : legacyHistory.length === 0 ? (
+                  <p className="border-t border-slate-100 px-5 py-6 text-sm text-slate-500 dark:border-[#263449] dark:text-[#a7b4c7]">
+                    Belum ada riwayat legacy.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto border-t border-slate-100 dark:border-[#263449]">
+                    <table className="w-full min-w-[620px] text-left text-sm">
+                      <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-[#1b2a3d] dark:text-[#a7b4c7]">
+                        <tr>
+                          <th className="px-5 py-3">Barang</th>
+                          <th className="px-5 py-3">Tanggal</th>
+                          <th className="px-5 py-3">Sistem</th>
+                          <th className="px-5 py-3">Fisik</th>
+                          <th className="px-5 py-3">Selisih</th>
+                          <th className="px-5 py-3">Dicatat oleh</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-[#263449]">
+                        {legacyHistory.map((record) => (
+                          <tr key={record.id}>
+                            <td className="px-5 py-3 font-medium text-slate-800 dark:text-slate-100">
+                              {record.Item?.name || "—"}
+                            </td>
+                            <td className="px-5 py-3 text-slate-600 dark:text-[#a7b4c7]">
+                              {formatDate(record.opnameDate)}
+                            </td>
+                            <td className="px-5 py-3 text-slate-600 dark:text-[#a7b4c7]">
+                              {record.systemStock}
+                            </td>
+                            <td className="px-5 py-3 text-slate-600 dark:text-[#a7b4c7]">
+                              {record.physicalStock}
+                            </td>
+                            <td className="px-5 py-3 text-slate-600 dark:text-[#a7b4c7]">
+                              {record.difference > 0
+                                ? `+${record.difference}`
+                                : record.difference}
+                            </td>
+                            <td className="px-5 py-3 text-slate-600 dark:text-[#a7b4c7]">
+                              {record.User?.name || "—"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        </>
+      )}
 
       {createOpen && canManage && (
         <div
