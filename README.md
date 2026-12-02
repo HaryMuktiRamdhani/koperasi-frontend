@@ -79,10 +79,13 @@ Frontend dan backend dikembangkan secara terpisah dengan komunikasi menggunakan 
 - Memvalidasi ketersediaan stok dan mengurangi stok inventaris secara otomatis.
 
 #### Opname
-- Mencocokkan stok sistem dengan jumlah stok fisik.
-- Menghitung selisih stok dengan status Sesuai, Kurang, atau Lebih.
-- Menampilkan riwayat dan detail hasil pemeriksaan stok.
-- Menyesuaikan stok inventaris berdasarkan hasil opname.
+
+- Admin membuat sesi untuk seluruh barang aktif atau pilihan barang, membagi
+  tugas, memantau progres, meninjau hasil, meminta revisi, dan memfinalisasi.
+- Staff hanya melihat barang yang ditugaskan, memasukkan stok fisik, alasan
+  selisih, dan catatan, serta memperbarui hasil ketika revisi diminta.
+- Riwayat hitung dan penyesuaian stok tersimpan untuk audit admin.
+- Stok inventaris hanya berubah melalui finalisasi admin di backend.
 
 #### Barang
 - Menampilkan daftar barang koperasi.
