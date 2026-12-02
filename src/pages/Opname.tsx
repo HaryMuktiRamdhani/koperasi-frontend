@@ -361,6 +361,7 @@ function Opname() {
   const [legacyOpen, setLegacyOpen] = useState(false);
   const [legacyLoaded, setLegacyLoaded] = useState(false);
   const [notice, setNotice] = useState("");
+  const [noticeType, setNoticeType] = useState<"success" | "error">("success");
   const [staffSummary, setStaffSummary] = useState<StaffSummary | null>(null);
   const [staffSummaryLoading, setStaffSummaryLoading] = useState(false);
   const [staffSummaryError, setStaffSummaryError] = useState("");
@@ -386,6 +387,7 @@ function Opname() {
   const [auditError, setAuditError] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const submitInProgress = useRef(false);
   const [countDrafts, setCountDrafts] = useState<Record<string, CountDraft>>(
     {},
   );
@@ -403,6 +405,11 @@ function Opname() {
   const [itemSearch, setItemSearch] = useState("");
   const [countFilter, setCountFilter] = useState("all");
   const [varianceFilter, setVarianceFilter] = useState("all");
+
+  function showNotice(message: string, type: "success" | "error" = "success") {
+    setNoticeType(type);
+    setNotice(message);
+  }
 
   const activeItems = useMemo(
     () => items.filter((item) => item.status === "Aktif"),
@@ -523,7 +530,7 @@ function Opname() {
       if (!canManage) void loadStaffSummary();
     } catch (error) {
       console.error("Gagal mengambil detail sesi", error);
-      setNotice(getErrorMessage(error, "Detail sesi gagal dimuat."));
+      showNotice(getErrorMessage(error, "Detail sesi gagal dimuat."), "error");
       setSelectedSession(null);
     } finally {
       setDetailLoading(false);
@@ -763,7 +770,7 @@ function Opname() {
         loadSessions(),
         loadDetail(response.data.data.id),
       ]);
-      setNotice("Sesi Stock Opname berhasil dibuat.");
+      showNotice("Sesi Stock Opname berhasil dibuat.");
     } catch (error) {
       console.error("Gagal membuat sesi Stock Opname", error);
       setCreateError(getErrorMessage(error, "Sesi gagal dibuat."));
@@ -787,10 +794,10 @@ function Opname() {
       );
       setSelectedSession(response.data.data);
       await loadSessions();
-      setNotice("Penugasan staff berhasil disimpan.");
+      showNotice("Penugasan staff berhasil disimpan.");
     } catch (error) {
       console.error("Gagal menyimpan penugasan", error);
-      setNotice(getErrorMessage(error, "Penugasan gagal disimpan."));
+      showNotice(getErrorMessage(error, "Penugasan gagal disimpan."), "error");
     } finally {
       setBusy(false);
     }
@@ -801,12 +808,12 @@ function Opname() {
     if (!selectedSession) return;
     const draft = countDrafts[item.id];
     if (!draft || draft.physicalStock.trim() === "") {
-      setNotice("Masukkan jumlah stok fisik.");
+      showNotice("Masukkan jumlah stok fisik.", "error");
       return;
     }
     const physicalStock = Number(draft.physicalStock);
     if (!Number.isInteger(physicalStock) || physicalStock < 0) {
-      setNotice("Stok fisik harus berupa angka bulat 0 atau lebih.");
+      showNotice("Stok fisik harus berupa angka bulat 0 atau lebih.", "error");
       return;
     }
 
@@ -822,10 +829,10 @@ function Opname() {
       );
       setSelectedSession(response.data.data);
       await Promise.all([loadSessions(), loadStaffSummary()]);
-      setNotice("Hasil hitung barang berhasil disimpan.");
+      showNotice("Hasil hitung barang berhasil disimpan.");
     } catch (error) {
       console.error("Gagal menyimpan hasil hitung", error);
-      setNotice(getErrorMessage(error, "Hasil hitung gagal disimpan."));
+      showNotice(getErrorMessage(error, "Hasil hitung gagal disimpan."), "error");
     } finally {
       setBusy(false);
     }
@@ -836,7 +843,10 @@ function Opname() {
     successMessage: string,
     body: Record<string, unknown> = {},
   ) {
-    if (!selectedSession) return;
+    if (!selectedSession || (action === "submit" && submitInProgress.current)) {
+      return;
+    }
+    if (action === "submit") submitInProgress.current = true;
     setBusy(true);
     try {
       await api.post(
@@ -847,11 +857,23 @@ function Opname() {
         selectedSession.id,
         action === "finalize",
       );
-      setNotice(successMessage);
+      showNotice(successMessage);
     } catch (error) {
       console.error(`Gagal menjalankan aksi sesi: ${action}`, error);
-      setNotice(getErrorMessage(error, "Aksi sesi gagal diproses."));
+      const errorMessage = getErrorMessage(
+        error,
+        action === "submit"
+          ? "Pengiriman belum berhasil. Silakan coba lagi."
+          : "Aksi sesi gagal diproses.",
+      );
+      showNotice(
+        action === "submit"
+          ? `Pengiriman belum berhasil. ${errorMessage}`
+          : errorMessage,
+        "error",
+      );
     } finally {
+      if (action === "submit") submitInProgress.current = false;
       setBusy(false);
     }
   }
@@ -906,10 +928,18 @@ function Opname() {
 
       {notice && (
         <div
-          role="status"
-          className="flex items-start gap-2 rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800 dark:border-teal-900/70 dark:bg-teal-950/30 dark:text-teal-200"
+          role={noticeType === "error" ? "alert" : "status"}
+          className={`flex items-start gap-2 rounded-lg border px-4 py-3 text-sm ${
+            noticeType === "error"
+              ? "border-red-200 bg-red-50 text-red-800 dark:border-red-900/70 dark:bg-red-950/30 dark:text-red-200"
+              : "border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-900/70 dark:bg-teal-950/30 dark:text-teal-200"
+          }`}
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          {noticeType === "error" ? (
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          ) : (
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+          )}
           <span>{notice}</span>
         </div>
       )}
@@ -1280,15 +1310,30 @@ function Opname() {
                   onClick={() =>
                     void runSessionAction(
                       "submit",
-                      "Sesi berhasil dikirim ke admin untuk pemeriksaan.",
+                      "Berhasil dikirim untuk pemeriksaan! Hasil penghitungan sudah diteruskan kepada admin untuk diperiksa.",
                     )
                   }
-                  className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-wait disabled:opacity-60"
                 >
-                  <Check className="h-4 w-4" />
-                  Kirim untuk pemeriksaan
+                  {busy ? (
+                    <LoaderCircle className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Check className="h-4 w-4" />
+                  )}
+                  {busy ? "Mengirim..." : "Kirim untuk pemeriksaan"}
                 </button>
               )}
+            {!canManage && selectedSession.status === "pending_review" && (
+              <button
+                type="button"
+                disabled
+                aria-live="polite"
+                className="inline-flex cursor-default items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-800 disabled:opacity-100 dark:border-teal-900/70 dark:bg-teal-950/30 dark:text-teal-200"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                Menunggu pemeriksaan admin
+              </button>
+            )}
             {canManage && selectedSession.status === "pending_review" && (
               <>
                 <button
