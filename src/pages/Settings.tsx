@@ -6,9 +6,9 @@ import {
   Settings as SettingsIcon,
   ShieldCheck,
   UserRound,
-} from "lucide-react";
+} from "../components/icons";
 import { NavLink, Navigate, useNavigate, useParams } from "react-router-dom";
-import type { LucideIcon } from "lucide-react";
+import type { IconComponent } from "../components/icons";
 import PageHeader from "../components/settings/PageHeader";
 import ProfileSettings from "../components/settings/ProfileSettings";
 import AppearanceSettings from "../components/settings/AppearanceSettings";
@@ -28,7 +28,7 @@ type SettingsRoute =
 interface SettingsMenuItem {
   id: SettingsRoute;
   label: string;
-  icon: LucideIcon;
+  icon: IconComponent;
 }
 
 interface SettingsGroup {
@@ -56,7 +56,7 @@ const groups: SettingsGroup[] = [
 
 const routeDetails: Record<
   SettingsRoute,
-  { title: string; description: string; icon: LucideIcon }
+  { title: string; description: string; icon: IconComponent }
 > = {
   profile: {
     title: "Profil",

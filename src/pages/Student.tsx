@@ -17,7 +17,7 @@ import {
   Upload,
   Users,
   X,
-} from "lucide-react";
+} from "../components/icons";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { AxiosError } from "axios";
 import type { ChangeEvent, FormEvent } from "react";

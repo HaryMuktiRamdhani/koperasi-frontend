@@ -17,7 +17,7 @@ import {
   Search,
   UserCog,
   X,
-} from "lucide-react";
+} from "../components/icons";
 import api from "../services/api";
 import PageHeader from "../components/PageHeader";
 import { useLanguage } from "../context/LanguageContext";

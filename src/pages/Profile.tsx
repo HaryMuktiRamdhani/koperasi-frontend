@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { UserRound } from "lucide-react";
+import { UserRound } from "../components/icons";
 import api from "../services/api";
 import PageHeader from "../components/PageHeader";
 

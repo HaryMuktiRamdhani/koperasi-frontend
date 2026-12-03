@@ -9,7 +9,7 @@ import {
   Search,
   SlidersHorizontal,
   X,
-} from "lucide-react";
+} from "../components/icons";
 import { Link, useSearchParams } from "react-router-dom";
 import api from "../services/api";
 import PageHeader from "../components/PageHeader";

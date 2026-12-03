@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { AlertTriangle, LoaderCircle, X } from "lucide-react";
+import { AlertTriangle, LoaderCircle, X } from "./icons";
 
 interface ConfirmModalProps {
   open: boolean;

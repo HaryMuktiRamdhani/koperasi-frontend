@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
   ReceiptText,
-} from "lucide-react";
+} from "../components/icons";
 import { useSearchParams } from "react-router-dom";
 import api from "../services/api";
 import ConfirmModal from "../components/ConfirmModal";

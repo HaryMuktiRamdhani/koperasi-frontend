@@ -1,4 +1,4 @@
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Monitor, Moon, Sun } from "../icons";
 import { useTheme } from "../../context/ThemeContext";
 import SettingRow from "./SettingRow";
 import SettingSection from "./SettingSection";

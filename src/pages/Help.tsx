@@ -1,4 +1,4 @@
-import { CircleHelp, Search, Wallet } from "lucide-react";
+import { CircleHelp, Search, Wallet } from "../components/icons";
 import PageHeader from "../components/PageHeader";
 
 function Help() {

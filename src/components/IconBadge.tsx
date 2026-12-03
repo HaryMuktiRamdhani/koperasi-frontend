@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import type { IconComponent } from "./icons";
 
 export type IconTone =
   | "blue"
@@ -30,7 +30,7 @@ function IconBadge({
   className = "",
   iconClassName = "h-5 w-5",
 }: {
-  icon: LucideIcon;
+  icon: IconComponent;
   tone?: IconTone;
   className?: string;
   iconClassName?: string;

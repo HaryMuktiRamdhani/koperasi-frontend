@@ -8,7 +8,7 @@ import {
   Phone,
   ShieldCheck,
   X,
-} from "lucide-react";
+} from "../icons";
 import api from "../../services/api";
 import ConfirmDialog from "./ConfirmDialog";
 import EmptyState from "./EmptyState";

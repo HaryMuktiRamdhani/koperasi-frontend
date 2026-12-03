@@ -1,10 +1,10 @@
-import type { LucideIcon } from "lucide-react";
-import { Construction } from "lucide-react";
+import type { IconComponent } from "../icons";
+import { Construction } from "../icons";
 
 interface EmptyStateProps {
   title: string;
   description?: string;
-  icon?: LucideIcon;
+  icon?: IconComponent;
 }
 
 function EmptyState({

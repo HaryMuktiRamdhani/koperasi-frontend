@@ -17,7 +17,7 @@ import {
   UserCheck,
   Wallet,
   X,
-} from "lucide-react";
+} from "../components/icons";
 import * as XLSX from "xlsx-js-style";
 import api from "../services/api";
 import PageHeader from "../components/PageHeader";

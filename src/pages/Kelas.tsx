@@ -12,7 +12,7 @@ import {
   TrendingUp,
   X,
   School,
-} from "lucide-react";
+} from "../components/icons";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import api from "../services/api";
 import PageHeader from "../components/PageHeader";

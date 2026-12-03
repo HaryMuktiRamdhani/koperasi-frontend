@@ -1,10 +1,10 @@
-import type { LucideIcon } from "lucide-react";
+import type { IconComponent } from "./icons";
 
 interface PageHeaderProps {
   eyebrow?: string;
   title: string;
   description: string;
-  icon?: LucideIcon;
+  icon?: IconComponent;
   className?: string;
 }
 

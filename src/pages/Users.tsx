@@ -9,7 +9,7 @@ import {
   UserCog,
   UserRound,
   X,
-} from "lucide-react";
+} from "../components/icons";
 import api from "../services/api";
 import PageHeader from "../components/PageHeader";
 

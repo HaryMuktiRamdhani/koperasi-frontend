@@ -87,6 +87,69 @@ body {
       transform 120ms ease;
   }
 
+  .fa-icon {
+    display: inline-block;
+    flex-shrink: 0;
+    transform-origin: center;
+    transition:
+      color 180ms ease,
+      opacity 180ms ease,
+      transform 180ms ease;
+  }
+
+  :where(
+    button:not(:disabled),
+    a[href],
+    [role="button"]:not([aria-disabled="true"]),
+    [role="menuitem"]:not([aria-disabled="true"])
+  ):hover .fa-icon {
+    transform: translateY(-1px) scale(1.05);
+  }
+
+  :where(
+    button:not(:disabled),
+    a[href],
+    [role="button"]:not([aria-disabled="true"]),
+    [role="menuitem"]:not([aria-disabled="true"])
+  ):active .fa-icon {
+    transform: scale(0.9);
+  }
+
+  :where(
+    button:focus-visible,
+    a[href]:focus-visible,
+    [role="button"]:focus-visible,
+    [role="menuitem"]:focus-visible
+  ) .fa-icon {
+    color: var(--app-primary);
+  }
+
+  :where([aria-expanded="true"], details[open] > summary) .fa-icon--chevron {
+    transform: rotate(180deg);
+  }
+
+  :where(label, .relative):has(input:focus) .fa-icon--search {
+    color: var(--app-primary);
+    transform: scale(1.08);
+  }
+
+  .fa-icon--loading {
+    animation: faIconSpin 850ms linear infinite;
+  }
+
+  :where([role="dialog"], [role="status"]) .fa-icon--success {
+    animation: faIconPop 240ms cubic-bezier(0.2, 0.8, 0.2, 1.2) both;
+  }
+
+  :where([role="dialog"], [role="alert"]) .fa-icon--warning,
+  :where([role="dialog"], [role="alert"]) .fa-icon--error {
+    animation: faIconNudge 260ms ease both;
+  }
+
+  button:hover .fa-icon--notification {
+    animation: faIconRing 300ms ease;
+  }
+
   button:not(:disabled):hover {
     filter: brightness(0.97);
   }
@@ -247,6 +310,49 @@ select:disabled,
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes faIconSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes faIconPop {
+  from {
+    opacity: 0.4;
+    transform: scale(0.65);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes faIconNudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  35% {
+    transform: translateX(-2px);
+  }
+  70% {
+    transform: translateX(2px);
+  }
+}
+
+@keyframes faIconRing {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  30% {
+    transform: rotate(-12deg);
+  }
+  65% {
+    transform: rotate(10deg);
   }
 }
 

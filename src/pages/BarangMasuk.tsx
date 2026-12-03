@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { Eye, PackagePlus, Plus, RotateCcw, Search, X } from "lucide-react";
+import { Eye, PackagePlus, Plus, RotateCcw, Search, X } from "../components/icons";
 import api from "../services/api";
 import PageHeader from "../components/PageHeader";
 import { useLanguage } from "../context/LanguageContext";

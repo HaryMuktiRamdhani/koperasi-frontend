@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { Eye, EyeOff, KeyRound, X } from "lucide-react";
+import { Eye, EyeOff, KeyRound, X } from "../icons";
 import api from "../../services/api";
 import SettingRow from "./SettingRow";
 import SettingSection from "./SettingSection";

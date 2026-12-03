@@ -12,7 +12,7 @@ import {
   Wallet,
   Settings,
   UserCog,
-} from "lucide-react";
+} from "./icons";
 import { useTheme } from "../context/ThemeContext";
 import { useLanguage } from "../context/LanguageContext";
 
@@ -118,6 +118,20 @@ function Sidebar() {
           transform: translateX(2px);
         }
 
+        .sidebar-link .fa-icon {
+          transition:
+            color 200ms ease,
+            transform 200ms ease;
+        }
+
+        .sidebar-link:hover .fa-icon {
+          transform: translateX(1px) scale(1.06);
+        }
+
+        .sidebar-link[aria-current="page"] .fa-icon {
+          transform: translateX(1px);
+        }
+
         .sidebar-link:active {
           transform: scale(0.98);
         }
@@ -168,6 +182,7 @@ function Sidebar() {
         @media (prefers-reduced-motion: reduce) {
           .sidebar-shell,
           .sidebar-link,
+          .sidebar-link .fa-icon,
           .sidebar-link span,
           .sidebar-expanding-text,
           .sidebar-brand,
@@ -179,6 +194,11 @@ function Sidebar() {
 
           .sidebar-link:hover,
           .sidebar-link:active {
+            transform: none !important;
+          }
+
+          .sidebar-link:hover .fa-icon,
+          .sidebar-link[aria-current="page"] .fa-icon {
             transform: none !important;
           }
         }

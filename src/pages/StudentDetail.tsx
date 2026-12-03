@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Edit3, GraduationCap } from "lucide-react";
+import { ArrowLeft, Edit3, GraduationCap } from "../components/icons";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import api from "../services/api";
 import PageHeader from "../components/PageHeader";

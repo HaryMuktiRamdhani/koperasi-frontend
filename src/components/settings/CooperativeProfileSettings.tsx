@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, Trash2 } from "lucide-react";
+import { ImagePlus, Trash2 } from "../icons";
 import SettingRow from "./SettingRow";
 import SettingSection from "./SettingSection";
 import { useCooperative } from "../../context/CooperativeContext";

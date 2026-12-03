@@ -1,9 +1,9 @@
-import type { LucideIcon } from "lucide-react";
+import type { IconComponent } from "../icons";
 
 interface PageHeaderProps {
   title: string;
   description?: string;
-  icon?: LucideIcon;
+  icon?: IconComponent;
 }
 
 function PageHeader({ title, description, icon: Icon }: PageHeaderProps) {

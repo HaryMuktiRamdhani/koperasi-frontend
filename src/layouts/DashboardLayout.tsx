@@ -20,8 +20,8 @@ import {
   X,
   LoaderCircle,
   CircleAlert,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+} from "../components/icons";
+import type { IconComponent } from "../components/icons";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import Sidebar, { menuItems } from "../components/Sidebar";
 import api from "../services/api";
@@ -56,7 +56,7 @@ interface NotificationItem {
 const ACCENT = "var(--accent-color, #20b2aa)";
 
 // Ikon kecil untuk setiap kategori hasil pencarian.
-const categoryIcons: Record<string, LucideIcon> = {
+const categoryIcons: Record<string, IconComponent> = {
   Menu: LayoutDashboard,
   Siswa: Users,
   Kelas: School,

@@ -1,4 +1,4 @@
-import { ShieldAlert } from "lucide-react";
+import { ShieldAlert } from "./icons";
 import { useNavigate } from "react-router-dom";
 
 function AccessDenied() {

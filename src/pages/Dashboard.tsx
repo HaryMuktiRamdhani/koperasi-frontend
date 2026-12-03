@@ -13,8 +13,8 @@ import {
   Clock3,
   RefreshCw,
   Percent,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+} from "../components/icons";
+import type { IconComponent } from "../components/icons";
 import api from "../services/api";
 import { useTheme } from "../context/ThemeContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -267,7 +267,7 @@ const tones: Record<Tone, { tile: string; bar: string }> = {
 interface StatCardProps {
   label: string;
   value: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   to: string;
   linkLabel: string;
   tone: Tone;
@@ -504,7 +504,7 @@ function Dashboard() {
   const summaryRows: {
     label: string;
     value: string;
-    icon: LucideIcon;
+    icon: IconComponent;
   }[] = [
     {
       label: "Total tagihan",
@@ -541,7 +541,7 @@ function Dashboard() {
     to: string;
     title: string;
     subtitle: string;
-    icon: LucideIcon;
+    icon: IconComponent;
     tone: Tone;
   }[] = [
     {

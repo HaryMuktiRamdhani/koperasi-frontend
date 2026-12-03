@@ -9,7 +9,7 @@ import {
   LoaderCircle,
   TrendingUp,
   X,
-} from "lucide-react";
+} from "./icons";
 import api from "../services/api";
 
 type PromotionAction = "promote" | "stay" | "skip";
