@@ -50,6 +50,7 @@ interface SessionItem {
   itemId: string;
   systemStock: number;
   systemStockAtCount: number | null;
+  stockVersionAtCount: number | null;
   physicalStock: number | null;
   difference: number | null;
   assignedUserId: string | null;
@@ -94,6 +95,19 @@ interface StockSession {
   starter?: StaffOption;
   submitter?: StaffOption;
   reviewer?: StaffOption;
+  countSummary?: CountSummary;
+}
+
+interface CountSummary {
+  total: number;
+  counted: number;
+  pending: number;
+}
+
+interface SubmitDialogState {
+  type: "success" | "error";
+  message: string;
+  pendingCount?: number;
 }
 
 interface LegacyOpname {
@@ -237,6 +251,50 @@ function getErrorMessage(error: unknown, fallback: string) {
   return fallback;
 }
 
+function getPendingCount(error: unknown) {
+  if (
+    typeof error !== "object" ||
+    error === null ||
+    !("response" in error) ||
+    typeof error.response !== "object" ||
+    error.response === null ||
+    !("data" in error.response) ||
+    typeof error.response.data !== "object" ||
+    error.response.data === null ||
+    !("pendingCount" in error.response.data) ||
+    typeof error.response.data.pendingCount !== "number"
+  ) {
+    return undefined;
+  }
+  return error.response.data.pendingCount;
+}
+
+function isCompleteCount(item: SessionItem) {
+  const physicalStock = item.physicalStock;
+  const systemStockAtCount = item.systemStockAtCount;
+  const difference = item.difference;
+  return (
+    item.countStatus === "counted" &&
+    physicalStock !== null &&
+    Number.isInteger(physicalStock) &&
+    physicalStock >= 0 &&
+    physicalStock <= 2147483647 &&
+    systemStockAtCount !== null &&
+    Number.isInteger(systemStockAtCount) &&
+    systemStockAtCount >= 0 &&
+    systemStockAtCount <= 2147483647 &&
+    difference !== null &&
+    Number.isInteger(difference) &&
+    difference === physicalStock - systemStockAtCount &&
+    item.stockVersionAtCount !== null &&
+    Number.isInteger(item.stockVersionAtCount) &&
+    item.stockVersionAtCount >= 0 &&
+    Boolean(item.countedByUserId) &&
+    Boolean(item.countedAt) &&
+    (difference === 0 || Boolean(item.varianceReason?.trim()))
+  );
+}
+
 function formatAuditValue(value: unknown) {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "number") return new Intl.NumberFormat("id-ID").format(value);
@@ -362,6 +420,8 @@ function Opname() {
   const [legacyLoaded, setLegacyLoaded] = useState(false);
   const [notice, setNotice] = useState("");
   const [noticeType, setNoticeType] = useState<"success" | "error">("success");
+  const [submitDialog, setSubmitDialog] =
+    useState<SubmitDialogState | null>(null);
   const [staffSummary, setStaffSummary] = useState<StaffSummary | null>(null);
   const [staffSummaryLoading, setStaffSummaryLoading] = useState(false);
   const [staffSummaryError, setStaffSummaryError] = useState("");
@@ -706,16 +766,17 @@ function Opname() {
         .toLowerCase()
         .includes(itemSearch.trim().toLowerCase());
       const matchesCount =
-        countFilter === "all" || item.countStatus === countFilter;
+        countFilter === "all" ||
+        (isCompleteCount(item) ? "counted" : "pending") === countFilter;
       const hasVariance =
-        item.countStatus === "counted" &&
+        isCompleteCount(item) &&
         item.difference !== null &&
         item.difference !== 0;
       const matchesVariance =
         varianceFilter === "all" ||
         (varianceFilter === "variance" && hasVariance) ||
         (varianceFilter === "no_variance" &&
-          item.countStatus === "counted" &&
+          isCompleteCount(item) &&
           item.difference === 0);
       return matchesSearch && matchesCount && matchesVariance;
     });
@@ -843,16 +904,41 @@ function Opname() {
     successMessage: string,
     body: Record<string, unknown> = {},
   ) {
-    if (!selectedSession || (action === "submit" && submitInProgress.current)) {
+    if (
+      !selectedSession ||
+      (action === "submit" &&
+        (submitInProgress.current || busy))
+    ) {
       return;
     }
     if (action === "submit") submitInProgress.current = true;
     setBusy(true);
     try {
-      await api.post(
+      const response = await api.post<{ data?: StockSession }>(
         `/stock-opname/sessions/${selectedSession.id}/${action}`,
         body,
       );
+      if (action === "submit") {
+        const submittedSession = response.data.data;
+        if (!submittedSession || submittedSession.status !== "pending_review") {
+          throw new Error("Backend belum mengonfirmasi status pemeriksaan.");
+        }
+        setSelectedSession(submittedSession);
+        setSessions((current) =>
+          current.map((session) =>
+            session.id === submittedSession.id
+              ? { ...session, ...submittedSession, items: session.items }
+              : session,
+          ),
+        );
+        await Promise.all([loadSessions(), loadStaffSummary()]);
+        setSubmitDialog({
+          type: "success",
+          message:
+            "Seluruh hasil penghitungan berhasil dikirim kepada admin untuk diperiksa.",
+        });
+        return;
+      }
       await refreshAfterAction(
         selectedSession.id,
         action === "finalize",
@@ -860,18 +946,22 @@ function Opname() {
       showNotice(successMessage);
     } catch (error) {
       console.error(`Gagal menjalankan aksi sesi: ${action}`, error);
+      if (action === "submit") {
+        setSubmitDialog({
+          type: "error",
+          message: getErrorMessage(
+            error,
+            "Pengiriman belum berhasil. Silakan coba lagi.",
+          ),
+          pendingCount: getPendingCount(error),
+        });
+        return;
+      }
       const errorMessage = getErrorMessage(
         error,
-        action === "submit"
-          ? "Pengiriman belum berhasil. Silakan coba lagi."
-          : "Aksi sesi gagal diproses.",
+        "Aksi sesi gagal diproses.",
       );
-      showNotice(
-        action === "submit"
-          ? `Pengiriman belum berhasil. ${errorMessage}`
-          : errorMessage,
-        "error",
-      );
+      showNotice(errorMessage, "error");
     } finally {
       if (action === "submit") submitInProgress.current = false;
       setBusy(false);
@@ -911,10 +1001,14 @@ function Opname() {
     }));
   }
 
-  const progress = (session: StockSession) => {
-    const counted = session.items.filter(
-      (item) => item.countStatus === "counted",
-    ).length;
+  const progress = (session: StockSession, useSessionSummary = false) => {
+    if (useSessionSummary && session.countSummary) {
+      return {
+        counted: session.countSummary.counted,
+        total: session.countSummary.total,
+      };
+    }
+    const counted = session.items.filter(isCompleteCount).length;
     return { counted, total: session.items.length };
   };
 
@@ -1058,7 +1152,7 @@ function Opname() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-sm">
+          <table className="w-full min-w-190 text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-[#1b2a3d] dark:text-[#a7b4c7]">
               <tr>
                 <th className="px-5 py-3">Sesi</th>
@@ -1071,7 +1165,7 @@ function Opname() {
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-[#263449]">
               {filteredSessions.map((session) => {
-                const currentProgress = progress(session);
+                const currentProgress = progress(session, true);
                 const participants = session.participants
                   .filter((participant) =>
                     ["active", "completed"].includes(participant.status),
@@ -1204,13 +1298,30 @@ function Opname() {
               )}
               {(() => {
                 const currentProgress = progress(selectedSession);
+                const sessionProgress = progress(selectedSession, true);
                 return (
-                  <p className="mt-2 text-sm text-slate-600 dark:text-[#a7b4c7]">
-                    Progres: {currentProgress.counted}/{currentProgress.total}{" "}
-                    barang selesai dihitung.
-                  </p>
+                  <div className="mt-2 space-y-1 text-sm text-slate-600 dark:text-[#a7b4c7]">
+                    {!canManage && (
+                      <p>
+                        Progres tugas Anda: {currentProgress.counted}/
+                        {currentProgress.total} barang selesai dihitung.
+                      </p>
+                    )}
+                    <p>
+                      Progres seluruh sesi: {sessionProgress.counted}/
+                      {sessionProgress.total} barang selesai dihitung.
+                    </p>
+                  </div>
                 );
               })()}
+              {!canManage &&
+                selectedSession.countSummary &&
+                selectedSession.countSummary.pending > 0 && (
+                  <p className="mt-2 text-sm font-medium text-amber-700 dark:text-amber-300">
+                    Masih ada {selectedSession.countSummary.pending} barang
+                    yang belum selesai dihitung di seluruh sesi.
+                  </p>
+                )}
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-[#a7b4c7]">
                 {selectedSession.creator?.name && (
                   <span>Dibuat oleh {selectedSession.creator.name}</span>
@@ -1302,7 +1413,7 @@ function Opname() {
             ) &&
               selectedSession.items.length > 0 &&
               selectedSession.items.every(
-                (item) => item.countStatus === "counted",
+                isCompleteCount,
               ) && (
                 <button
                   type="button"
@@ -1356,7 +1467,7 @@ function Opname() {
                   <Check className="h-4 w-4" />
                   Finalisasi
                 </button>
-                <div className="flex min-w-[260px] flex-1 gap-2">
+                <div className="flex min-w-65 flex-1 gap-2">
                   <input
                     value={revisionNotes}
                     onChange={(event) => setRevisionNotes(event.target.value)}
@@ -1451,7 +1562,7 @@ function Opname() {
                   Belum ada riwayat aktivitas untuk sesi ini.
                 </p>
               )}
-              <div className="mt-4 max-h-[34rem] space-y-0 overflow-y-auto pr-1">
+              <div className="mt-4 max-h-136 space-y-0 overflow-y-auto pr-1">
                 {auditEvents.map((event) => (
                   <article
                     key={event.id}
@@ -1592,7 +1703,7 @@ function Opname() {
                     (item) => item.assignedUserId === participant.userId,
                   );
                   const countedItems = assignedItems.filter(
-                    (item) => item.countStatus === "counted",
+                    isCompleteCount,
                   ).length;
                   return (
                     <div
@@ -1644,7 +1755,7 @@ function Opname() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1150px] text-left text-sm">
+            <table className="w-full min-w-287.5 text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-[#1b2a3d] dark:text-[#a7b4c7]">
                 <tr>
                   <th className="px-4 py-3">Barang / status</th>
@@ -1677,10 +1788,11 @@ function Opname() {
                     ["in_progress", "revision_required"].includes(
                       selectedSession.status,
                     );
+                  const countComplete = isCompleteCount(item);
                   const displayDifference =
                     canCount && draft.physicalStock.trim() !== ""
                       ? draftDifference
-                      : item.countStatus === "counted"
+                      : countComplete
                         ? item.difference
                         : null;
                   return (
@@ -1694,12 +1806,12 @@ function Opname() {
                         </p>
                         <span
                           className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${
-                            item.countStatus === "counted"
+                            countComplete
                               ? "bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-300"
                               : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
                           }`}
                         >
-                          {item.countStatus === "counted"
+                          {countComplete
                             ? "Sudah dihitung"
                             : "Belum dihitung"}
                         </span>
@@ -1790,7 +1902,7 @@ function Opname() {
                           </form>
                         ) : (
                           <span className="text-slate-700 dark:text-slate-200">
-                            {item.countStatus === "counted"
+                            {countComplete
                               ? item.physicalStock
                               : "—"}
                           </span>
@@ -1805,11 +1917,11 @@ function Opname() {
                       </td>
                       <td className="max-w-56 px-4 py-3 text-slate-600 dark:text-[#a7b4c7]">
                         <p>
-                          {item.countStatus === "counted"
+                          {countComplete
                             ? item.varianceReason || "—"
                             : "—"}
                         </p>
-                        {item.countStatus === "counted" && item.notes && (
+                        {countComplete && item.notes && (
                           <p className="mt-1 text-xs">{item.notes}</p>
                         )}
                       </td>
@@ -1981,7 +2093,7 @@ function Opname() {
             )}
             {history.length > 0 && (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[1120px] text-left text-sm">
+                <table className="w-full min-w-280 text-left text-sm">
                   <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-[#1b2a3d] dark:text-[#a7b4c7]">
                     <tr>
                       <th className="px-4 py-3">Barang</th>
@@ -2130,7 +2242,7 @@ function Opname() {
                                       <p className="text-xs font-medium text-slate-500 dark:text-[#a7b4c7]">
                                         {label}
                                       </p>
-                                      <p className="mt-1 break-words text-sm text-slate-800 dark:text-slate-100">
+                                      <p className="mt-1 wrap-break-words text-sm text-slate-800 dark:text-slate-100">
                                         {formatAuditValue(value)}
                                       </p>
                                     </div>
@@ -2232,7 +2344,7 @@ function Opname() {
                   </p>
                 ) : (
                   <div className="overflow-x-auto border-t border-slate-100 dark:border-[#263449]">
-                    <table className="w-full min-w-[620px] text-left text-sm">
+                    <table className="w-full min-w-155 text-left text-sm">
                       <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-[#1b2a3d] dark:text-[#a7b4c7]">
                         <tr>
                           <th className="px-5 py-3">Barang</th>
@@ -2276,6 +2388,68 @@ function Opname() {
             )}
           </section>
         </>
+      )}
+
+      {submitDialog && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[2px]">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="stock-opname-submit-title"
+            aria-describedby="stock-opname-submit-message"
+            className="w-full max-w-md animate-[fadeSlideIn_180ms_ease-out] rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-2xl dark:border-[#263449] dark:bg-[#111c2e]"
+          >
+            <div
+              className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full ${
+                submitDialog.type === "success"
+                  ? "bg-teal-100 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300"
+                  : "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+              }`}
+            >
+              {submitDialog.type === "success" ? (
+                <CheckCircle2 className="h-7 w-7" />
+              ) : (
+                <AlertCircle className="h-7 w-7" />
+              )}
+            </div>
+            <h2
+              id="stock-opname-submit-title"
+              className="mt-4 text-lg font-semibold text-slate-900 dark:text-slate-100"
+            >
+              {submitDialog.type === "success"
+                ? "Berhasil Dikirim!"
+                : "Pengiriman Gagal"}
+            </h2>
+            <p
+              id="stock-opname-submit-message"
+              className="mt-2 text-sm leading-6 text-slate-600 dark:text-[#a7b4c7]"
+            >
+              {submitDialog.message}
+            </p>
+            {submitDialog.type === "error" &&
+              submitDialog.pendingCount !== undefined &&
+              submitDialog.pendingCount > 0 && (
+                <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                  {submitDialog.pendingCount} barang belum selesai dihitung.
+                </p>
+              )}
+            <button
+              type="button"
+              onClick={() => {
+                const submitted = submitDialog.type === "success";
+                setSubmitDialog(null);
+                if (submitted) setSelectedSession(null);
+              }}
+              className={`mt-6 inline-flex min-w-32 justify-center rounded-lg px-4 py-2.5 text-sm font-semibold text-white transition-colors ${
+                submitDialog.type === "success"
+                  ? "bg-teal-700 hover:bg-teal-800"
+                  : "bg-amber-700 hover:bg-amber-800"
+              }`}
+            >
+              {submitDialog.type === "success" ? "Mengerti" : "Kembali ke sesi"}
+            </button>
+          </div>
+        </div>
       )}
 
       {createOpen && canManage && (
